@@ -1,0 +1,16 @@
+[Unit]
+Description=Temporary Alexa group API probe
+After=network-online.target
+
+[Service]
+User=echo-bridge
+Group=echo-bridge
+UMask=0077
+# Replace <BRIDGE_LAN_IP> with your bridge host's LAN IP before enabling this debug service.
+ExecStart=/opt/echo-bridge-api-probe/bin/mitmdump --listen-host <BRIDGE_LAN_IP> --listen-port 8890 --set confdir=/var/lib/echo-bridge-api-probe --set flow_detail=0 --set termlog_verbosity=error --set allow_hosts=(^|[.])amazon[.](de|com):443$ --set allow_hosts=(^|[.])amazonalexa[.]com:443$ -s /opt/echo-bridge/tools/capture_alexa_groups.py
+RuntimeMaxSec=3600
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/echo-bridge-api-probe

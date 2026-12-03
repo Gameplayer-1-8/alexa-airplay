@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Echo Bridge</title>
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+<div class="shell">
+  <header><a class="brand" href="/">◉ <span>Echo Bridge</span></a><span class="version">PRIVATE AUDIO · 0.1</span></header>
+  <main>
+    <div class="intro"><div><p class="eyebrow">DEIN NETZWERK. DEIN SOUND.</p><h1>Ein neuer Eingang<br>für deine Echos.</h1><p class="subtitle">AirPlay empfangen, Audio weitergeben und die Wiedergabe an einem Ort verwalten.</p></div><div class="signal" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+    <div id="notice" role="status" hidden></div>
+    <section class="overview"><div><span id="amazon-dot" class="dot"></span><strong id="amazon-status">Verbindung wird geprüft …</strong></div><div id="tools-status">Serverstatus</div></section>
+    <nav aria-label="Bereiche"><button data-tab="devices" class="selected">Empfänger</button><button data-tab="setup">Einrichtung</button><button data-tab="events">Ereignisse</button></nav>
+    <section id="devices" class="tab">
+      <div class="section-title"><div><h2>Deine Räume</h2><p>Ein AirPlay-Ziel pro Echo, dauerhaft verfügbar.</p></div><div class="actions"><button id="discover" class="primary">Geräte suchen</button></div></div>
+      <div id="device-list" class="grid"></div>
+      <div class="note"><strong>Weitere Plattformen</strong><p>Chromecast-Empfang ist in dieser Version noch nicht verfügbar. Alexa-Wiedergabe benötigt die Einrichtung unter „Einrichtung“.</p></div>
+    </section>
+    <section id="setup" class="tab" hidden>
+      <div class="setup-grid">
+        <article class="card"><span class="step">01 / VERBINDUNG</span><h2>Bridge konfigurieren</h2>
+          <form id="settings-form">
+            <label>Öffentliche HTTPS-Adresse<input name="public_url" type="url" placeholder="https://echo.example.com"></label>
+            <label>Alexa-Skill-ID<input name="skill_id" placeholder="amzn1.ask.skill.…" autocomplete="off"></label>
+            <label>Skill-Aufrufname<input name="invocation" value="musikbrücke"></label>
+            <label>Amazon-E-Mail<input name="email" type="email" autocomplete="username"></label>
+            <label>Amazon-Region<select name="amazon_domain"><option value="amazon.de">Deutschland · amazon.de</option><option value="amazon.com">USA · amazon.com</option><option value="amazon.co.uk">UK · amazon.co.uk</option></select></label>
+            <label>Maximale Echo-Lautstärke (%)<input name="max_volume" type="number" min="1" max="100" value="70"></label>
+            <label class="check"><input name="auto_start" type="checkbox" checked> Echo bei AirPlay-Eingang automatisch starten</label>
+            <button class="primary" type="submit">Einstellungen speichern</button>
+          </form>
+        </article>
+        <article class="card"><span class="step">02 / AMAZON</span><h2>Amazon verbinden</h2>
+          <p>Öffne die Amazon-Anmeldung im Browser und folge dort den Schritten, einschließlich SMS-Code, App-Freigabe oder CAPTCHA. Die Anmeldung läuft über diese lokale Bridge; gespeichert wird die Amazon-Sitzung.</p>
+          <button id="amazon-browser" class="primary" type="button">Mit Amazon im Browser anmelden</button>
+          <p id="login-status" class="muted"></p>
+          <details><summary>Alternative: direkte Anmeldung</summary>
+          <p>Speichere zuerst E-Mail und Region. Das Passwort wird nur für den Anmeldevorgang verwendet; gespeichert wird die Sitzung.</p>
+          <form id="login-form">
+            <label>Amazon-Passwort<input name="password" type="password" autocomplete="current-password"></label>
+            <label>Bestätigungscode, wenn angefordert<input name="code" inputmode="numeric" autocomplete="one-time-code"></label>
+            <button class="primary" type="submit">Anmelden / Code bestätigen</button>
+          </form>
+          </details>
+          <details><summary>Bestehende Sitzung importieren</summary>
+            <p>Falls Amazon CAPTCHA oder den direkten Login blockiert, können Amazon-Cookies (Netscape-Text oder JSON mit Cookie-Namen und Werten) importiert werden. Diese Daten bleiben auf diesem Server.</p>
+            <form id="cookies-form"><label>Sitzungs-Cookies<textarea name="cookies" rows="5" spellcheck="false" autocomplete="off"></textarea></label><button type="submit">Sitzung importieren</button></form>
+          </details>
+        </article>
+        <article class="card wide"><span class="step">03 / ALEXA-SKILL</span><h2>Deinen persönlichen Skill einrichten</h2>
+          <ol class="steps">
+            <li>Öffne die <a href="https://developer.amazon.com/alexa/console/ask" target="_blank" rel="noreferrer">Alexa Developer Console</a> mit dem Amazon-Konto deiner Echos. Erstelle einen Skill <strong>Echo Bridge</strong>, Sprache <strong>Deutsch (DE)</strong>, Typ <strong>Custom</strong>, Hosting <strong>Provision your own</strong>, Vorlage <strong>Start from Scratch</strong>.</li>
+            <li>Lade <a href="/api/skill/model" download="de-DE.json">die Sprachdefinition de-DE.json</a> herunter. Füge sie unter <strong>Interaction Model → JSON Editor</strong> ein. Der gesprochene Aufrufname ist <strong>musikbrücke</strong>. <strong>Save Model</strong> und <strong>Build Model</strong> ausführen.</li>
+            <li>Aktiviere unter <strong>Interfaces</strong> den <strong>Audio Player</strong>. Trage unter <strong>Endpoint → HTTPS → Default Region</strong> diese Adresse ein: <code id="skill-endpoint">HTTPS-Adresse zuerst speichern</code>. Wähle die Zertifikatsoption passend zum <em>öffentlichen</em> Zertifikat deines Reverse Proxys.</li>
+            <li>Aktiviere unter <strong>Test</strong> den Modus <strong>Development</strong>. Kopiere die Skill-ID in die Bridge-Einstellungen oben und speichere sie.</li>
+            <li>Nach der Amazon-Verbindung erscheinen erkannte Echos automatisch als AirPlay-Ziele. Jedes Echo verbindet sich beim ersten Stream selbst mit dem Skill (ohne Sprachbefehl); <strong>Verbinden</strong> erledigt das vorab.</li>
+          </ol>
+          <p class="muted">Mehrere gleichzeitig gewählte AirPlay-2-Ziele spielen als native Alexa-Multiroom-Gruppe synchron. Pause, Weiter, nächster und vorheriger Titel steuern die aktive AirPlay-Quelle; die Echo-Lautstärke wird zum Sender zurückgemeldet. Der Stream hat zusätzliche Pufferverzögerung (Echo ca. 2 s).</p>
+        </article>
+        <article class="card wide"><span class="step">NETZWERK</span><h2>Reverse Proxy</h2>
+          <p>Öffentliches HTTPS → <strong>https://&lt;BRIDGE-LAN-IP&gt;:443</strong>. Das interne Zertifikat ist selbstsigniert: Backend-Zertifikatsprüfung am Proxy deaktivieren. Nach außen ein gültiges öffentliches Zertifikat verwenden.</p>
+          <p>Öffentlich verfügbar sind ausschließlich <code>/alexa/skill</code> und <code>/streams/…</code>. Die Verwaltung bleibt direkt im lokalen Netzwerk erreichbar. Audio-Buffering und Caching am vorgeschalteten Proxy deaktivieren; längere Stream-Verbindungen zulassen.</p>
+        </article>
+      </div>
+    </section>
+    <section id="events" class="tab" hidden><div class="section-title"><div><h2>Ereignisse</h2><p>Die letzten 100 Meldungen dieser Laufzeit.</p></div></div><div id="event-list" class="card"></div></section>
+  </main>
+  <footer>Echo Bridge <span>AirPlay → Linux → Alexa</span></footer>
+</div>
+</body>
+</html>

@@ -1,0 +1,16 @@
+# Replace the hostname and bridge LAN IP. Route ONLY the public protocol endpoints here.
+echo.example.com {
+    @bridge_public path /alexa/skill /streams/*
+    handle @bridge_public {
+        reverse_proxy https://192.0.2.10:443 {
+            flush_interval -1
+            transport http {
+                # The private upstream uses a local self-signed certificate.
+                tls_insecure_skip_verify
+            }
+        }
+    }
+    handle {
+        respond "Not found" 404
+    }
+}

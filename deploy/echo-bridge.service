@@ -1,0 +1,28 @@
+[Unit]
+Description=Echo Bridge - AirPlay to Amazon Echo
+After=network-online.target avahi-daemon.service echo-bridge-nqptp.service
+Wants=network-online.target avahi-daemon.service echo-bridge-nqptp.service
+
+[Service]
+Type=simple
+User=echo-bridge
+Group=echo-bridge
+WorkingDirectory=/opt/echo-bridge
+Environment=ECHO_BRIDGE_DATA=/var/lib/echo-bridge
+Environment=LANG=C.UTF-8
+Environment=PATH=/opt/echo-bridge/.venv/bin:/usr/local/bin:/usr/bin:/bin
+EnvironmentFile=-/etc/echo-bridge/echo-bridge.env
+ExecStart=/opt/echo-bridge/.venv/bin/python -m uvicorn echo_bridge.app:app --host 127.0.0.1 --port 8080 --no-access-log --no-proxy-headers
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=20
+StateDirectory=echo-bridge
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=true
+ProtectHome=true
+ProtectSystem=full
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
