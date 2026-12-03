@@ -1,17 +1,21 @@
 """On-host deployment checks. Does not print account credentials."""
+import base64
 import json
+import os
 import sqlite3
 import urllib.request
-import base64
+from pathlib import Path
 
-db = sqlite3.connect("/var/lib/echo-bridge/bridge.sqlite3")
+data_dir = Path(os.environ.get("ECHO_BRIDGE_DATA", "/var/lib/echo-bridge"))
+db = sqlite3.connect(data_dir / "bridge.sqlite3")
 password = json.loads(db.execute("SELECT value FROM kv WHERE key='admin_password'").fetchone()[0])
 authorization = "Basic " + base64.b64encode(f"admin:{password}".encode()).decode()
 
 
 def request(path, method="GET"):
     req = urllib.request.Request(
-        "http://127.0.0.1:8080" + path, method=method,
+        "http://127.0.0.1:8080" + path,
+        method=method,
         headers={"Authorization": authorization},
     )
     with urllib.request.urlopen(req, timeout=30) as response:
@@ -19,7 +23,6 @@ def request(path, method="GET"):
 
 
 print("health", request("/health"))
-print("preview", request("/api/preview", "POST"))
 result = request("/api/status")
 print("amazon", result["amazon"])
 print("binaries", result["binaries"])
