@@ -44,10 +44,10 @@ class Bridge:
         self.reconcile_lock = asyncio.Lock()
         self.stopping = False
         self.encoder_failures = {}
-        # Pending skill launch on a native Alexa group: {"session", "deadline"}.
+        # Ausstehender Skill-Start auf einer nativen Alexa-Gruppe: {"session", "deadline"}.
         self.group_launch = None
         self.multiroom_lock = asyncio.Lock()
-        # One skill launch at a time may wait for an anonymous LaunchRequest.
+        # Es darf immer nur ein Skill-Start auf einen anonymen LaunchRequest warten.
         self.claim_lock = asyncio.Lock()
         self.pending_claim = None
         self.multiroom = multiroom.Multiroom(self)
@@ -172,7 +172,7 @@ class Bridge:
         receiver = self.receivers.get(key)
         if not receiver or not receiver.connected:
             return False
-        # iOS keeps the TCP connection after deselecting; the negotiated session decides.
+        # iOS hält die TCP-Verbindung nach dem Abwählen offen; nur die ausgehandelte Sitzung zählt.
         return not self.airplay2(key) or key in self.airplay_selections.members
 
     async def airplay_connection(self, key, connected):
@@ -181,8 +181,8 @@ class Bridge:
         if key not in self.receivers or key in self.pause_until:
             return
         if connected:
-            # AirPlay 2 senders keep idle connections to every receiver shown in
-            # the picker; only a negotiated session (bgid) means this Echo was chosen.
+            # AirPlay-2-Sender halten Leerlaufverbindungen zu jedem Empfänger im Picker offen;
+            # erst eine ausgehandelte Sitzung (bgid) bedeutet, dass dieses Echo gewählt wurde.
             if not self.airplay2(key):
                 await self.source_selected(key)
         else:
@@ -190,7 +190,7 @@ class Bridge:
 
     async def source_selected(self, key):
         if key in self.multiroom.by_member:
-            return  # the Echo plays as part of an Alexa group
+            return  # Dieses Echo spielt bereits in einer Alexa-Gruppe
         pending = self.pending_end.pop(key, None)
         if pending:
             pending.cancel()
@@ -211,7 +211,7 @@ class Bridge:
             self.schedule_source_end(key, session.id)
 
     async def feed_connection_silence(self, key, session):
-        silence = bytes(44100 * 2 * 2 // 5)  # 200 ms of stereo 16-bit PCM at 44.1 kHz.
+        silence = bytes(44100 * 2 * 2 // 5)  # 200 ms Stereo-16-Bit-PCM bei 44,1 kHz.
         try:
             while (self.current.get(key) is session and self.source_active(key)
                    and session.state not in {"paused", "closed", "error"}):
@@ -237,7 +237,7 @@ class Bridge:
                 session.state = "connecting"
                 self.event("Echo wird automatisch dem Skill zugeordnet.", key)
                 await self.auto_pair(key)
-                # The pairing response can start the current stream immediately.
+                # Die Kopplungsantwort kann den laufenden Stream sofort starten.
                 if session is not self.current.get(key) or session.state in {"playing", "waiting_echo", "paused", "closed"}:
                     return
                 device = self.store.device(key)
@@ -245,7 +245,7 @@ class Bridge:
             session.error = ""
             await self.alexa.launch(device)
             self.schedule_volume(key, level)
-            # A successful API request is not proof that the Echo is playing.
+            # Ein erfolgreicher API-Aufruf beweist noch nicht, dass das Echo tatsächlich spielt.
             if session.state == "starting":
                 session.state = "waiting_echo"
             self.event("Wiedergabestart beim Echo angefordert.", key)
@@ -275,15 +275,15 @@ class Bridge:
             if status != 200:
                 raise ValueError(f"Skill-Start auf dem Echo abgelehnt (HTTP {status}).")
 
-        # Launching the skill by ID needs no speech recognition of a pairing code;
-        # the Echo's anonymous LaunchRequest is bound to this receiver.
+        # Der Skill-Start per ID braucht keine Spracherkennung für einen Code;
+        # der anonyme LaunchRequest des Echos wird direkt an diesen Empfänger gebunden.
         try:
             await self.await_claim("pair", key, request)
         except TimeoutError as exc:
             raise ValueError("Keine Rückmeldung vom Alexa-Skill. Development-Modus, Skill-ID und HTTPS-Endpoint prüfen.") from exc
 
     async def await_claim(self, kind, target, request, timeout=12):
-        """Run a skill launch and return the skill device ID of its LaunchRequest."""
+        """Startet den Skill und liefert die Skill-Geräte-ID des eingehenden LaunchRequest."""
         async with self.claim_lock:
             claim = {"kind": kind, "target": target, "event": asyncio.Event(),
                      "deadline": time.monotonic() + timeout, "skill_device": None}
@@ -317,7 +317,7 @@ class Bridge:
                 if key not in self.receivers:
                     return
                 if key in self.airplay_selections.members:
-                    # A new negotiated session is an explicit selection, also after a pause.
+                    # Eine neu ausgehandelte Sitzung ist eine explizite Auswahl, auch nach einer Pause.
                     self.pause_until.pop(key, None)
                     self.multiroom.selected(key)
                 else:
@@ -331,8 +331,8 @@ class Bridge:
                         return
                     previous = self.volume_value.get(key)
                     self.volume_value[key] = percent
-                    # After a change made at the Echo, the sender answers with its own
-                    # quantized step; forwarding that back would make both ends oscillate.
+                    # Nach einer Lautstärkeänderung am Echo antwortet der Sender mit seinem eigenen
+                    # quantisierten Schritt; ein Zurücksenden würde beide Seiten aufschwingen lassen.
                     if previous != percent and time.monotonic() - self.echo_volume_at.get(key, 0) > 2.5:
                         self.schedule_volume(key, percent)
                 except (ValueError, UnicodeError):
@@ -341,13 +341,13 @@ class Bridge:
                   and self.multiroom.source_event(key, code)):
                 return
             elif code == b"paus":
-                # iOS may briefly pause AirPlay while switching tracks. Keep
-                # Alexa's stream alive if playback resumes within the grace period.
+                # iOS pausiert AirPlay beim Titelwechsel oft kurz. Alexa-Stream am Leben halten,
+                # falls die Wiedergabe innerhalb der Karenzzeit fortgesetzt wird.
                 if session and session.state not in {"paused", "closed"} and time.monotonic() >= self.suppress_pause.get(key, 0):
                     self.schedule_source_end(key, session.id)
             elif code == b"pend":
-                # AirPlay emits pend during track transitions too. Wait briefly
-                # for the next track before stopping Alexa's continuous stream.
+                # AirPlay sendet pend auch bei Titelübergängen. Kurz auf den nächsten Titel warten,
+                # bevor der kontinuierliche Alexa-Stream gestoppt wird.
                 if session and session.state not in {"paused", "closed"} and time.monotonic() >= self.suppress_pause.get(key, 0):
                     self.schedule_source_end(key, session.id)
             elif code in {b"pbeg", b"prsm", b"pres"}:
@@ -380,12 +380,12 @@ class Bridge:
             raise
 
     async def echo_volume_changed(self, serial, volume):
-        """Volume changed at the Echo (voice, buttons, app): mirror it to the AirPlay sender."""
+        """Lautstärke direkt am Echo geändert (Sprache, Tasten, App): an AirPlay-Sender spiegeln."""
         receiver = self.receivers.get(serial)
         if not receiver or not self.source_active(serial):
             return
         previous = self.volume_value.get(serial)
-        # Our own writes come back as push events; ±1 covers dB/percent rounding.
+        # Eigene Schreibvorgänge kommen als Push zurück; ±1 deckt dB/Prozent-Rundung ab.
         if previous is not None and abs(previous - volume) <= 1:
             return
         self.volume_value[serial] = volume
@@ -412,7 +412,7 @@ class Bridge:
             session = self.current.get(key)
             if session and session.state in {"starting", "connecting", "waiting_echo", "waiting_setup"}:
                 return
-            # A volume change made at the Echo may have taken the pending value meanwhile.
+            # Eine Änderung am Echo kann den ausstehenden Wert inzwischen übernommen haben.
             level = self.pending_volumes.pop(key, None)
             if level is None:
                 return
@@ -449,7 +449,7 @@ class Bridge:
         async with self.lock(key):
             self.pause_until.pop(key, None)
             session = await self.create_session(key)
-            # The skill returns the directive itself; don't also launch the skill again.
+            # Der Skill liefert selbst die AudioPlayer.Play-Directive; nicht erneut starten.
             session.launch_requested = origin == "skill"
             self.suppress_pause[key] = time.monotonic() + 3
         if key in self.receivers:
@@ -486,7 +486,7 @@ class Bridge:
         self.pause_until.pop(key, None)
 
     def stream_path(self, session):
-        # Valid for the session's maximum lifetime, revoked immediately on session replacement.
+        # Gültig für die maximale Lebensdauer der Sitzung; bei Austausch sofort ungültig.
         expiry = int(session.created + 86400)
         return f"/streams/{session.id}.mp3?expires={expiry}&signature={self.signer.sign(session.id, expiry)}"
 
@@ -529,7 +529,7 @@ class Bridge:
                     await self.end_session(key)
                 elif session.state == "paused" and now > self.pause_until.get(key, 0):
                     await self.end_session(key)
-                    # An uncooperative source must not restart playback after the timeout.
+                    # Ein unkooperativer Sender darf die Wiedergabe nach Timeout nicht neu starten.
                     self.pause_until[key] = float("inf")
                 elif time.time() - session.created > 86400:
                     await self.end_session(key)

@@ -1,4 +1,4 @@
-"""Native Alexa multi-room playback (experimental): group test with a metronome."""
+"""Native Alexa-Multiroom-Wiedergabe (dynamische Gruppen + Metronom-Gruppentest)."""
 import asyncio
 import contextlib
 import json
@@ -17,7 +17,7 @@ CHUNK_SECONDS = 0.2
 
 
 def metronome_bar(amplitude=0.06, interval=0.5, beats=4):
-    """One bar of quiet clicks (stereo s16le); the accented first beat makes room offsets audible."""
+    """Ein Takt leiser Klicks (Stereo s16le); der betonte erste Schlag macht Raum-Versatz hörbar."""
     beat_frames = int(RATE * interval)
     click_frames = int(RATE * 0.025)
     bar = bytearray(beat_frames * beats * 4)
@@ -41,7 +41,7 @@ def chunks(bar, chunk_bytes=int(RATE * CHUNK_SECONDS) * 4):
 
 
 async def feed_realtime(session, source):
-    """Feed PCM at wall-clock rate without accumulating sleep drift."""
+    """Füttert PCM in Echtzeit ohne sich aufsummierende Sleep-Abweichung."""
     started = time.monotonic()
     for index, chunk in enumerate(source):
         if session.state in {"closed", "error"}:
@@ -52,11 +52,11 @@ async def feed_realtime(session, source):
 
 async def group_test(bridge, member_keys, seconds, launch="text", amplitude=0.06,
                      wait_visible=True, add_key=None, relaunch=False, bitrate="192k"):
-    """Create a temporary group, start the skill stream on it, then remove everything again.
+    """Legt temporär eine Gruppe an, startet den Skill-Stream und räumt danach alles wieder auf.
 
-    Optionally launch before the group shows up in the device list, and add one
-    more Echo while playing. Returns a timeline. Nothing here is proof of audible
-    or synchronous playback; the listener has to confirm that.
+    Startet optional schon vor Erscheinen in der Geräteliste und fügt testweise ein weiteres
+    Echo während der Wiedergabe hinzu. Liefert eine Ereignis-Zeitleiste (Hörbarkeit und
+    Synchronität müssen manuell geprüft werden).
     """
     started = time.monotonic()
     report = []
@@ -139,7 +139,7 @@ async def group_test(bridge, member_keys, seconds, launch="text", amplitude=0.06
             await session.close()
             bridge.sessions.pop(session.id, None)
         try:
-            # Delete with the current membership, which may differ after an update.
+            # Mit aktueller Mitgliederliste löschen (kann sich nach einem Update geändert haben).
             current = next((g for g in await bridge.alexa.wha_groups() if g.get("id") == group["id"]), group)
             await bridge.alexa.delete_wha_group(current)
             remaining = [g for g in await bridge.alexa.wha_groups() if g.get("id") == group["id"]]
@@ -150,45 +150,45 @@ async def group_test(bridge, member_keys, seconds, launch="text", amplitude=0.06
 
 
 class GroupPlayback:
-    """One AirPlay multi-selection mirrored as a native Alexa multi-room group."""
+    """Eine AirPlay-Mehrfachauswahl, gespiegelt als native Alexa-Multiroom-Gruppe."""
 
     def __init__(self, selection):
-        self.selection = selection          # sender IP: one phone plays one stream to all its targets
-        self.members = []                   # receiver keys (Amazon serial numbers)
-        self.group = None                   # WHA group as returned by Amazon
-        self.session = None                 # the one shared AudioSession
-        self.leader = None                  # receiver whose PCM feeds the session
-        self.skill_device = None            # opaque skill device ID of the group
+        self.selection = selection          # Sender-IP: ein Gerät spielt einen Stream an alle Ziele
+        self.members = []                   # Empfänger-Schlüssel (Amazon-Seriennummern)
+        self.group = None                   # WHA-Gruppe wie von Amazon geliefert
+        self.session = None                 # die eine gemeinsame AudioSession
+        self.leader = None                  # Empfänger, dessen PCM die Session speist
+        self.skill_device = None            # opake Skill-Geräte-ID der Gruppe
         self.state = "starting"             # starting, launching, playing, paused, ended
-        self.started = asyncio.Event()      # set by the group's PlaybackStarted
+        self.started = asyncio.Event()      # gesetzt durch PlaybackStarted der Gruppe
         self.pcm_seen = False
         self.last_pcm = 0.0
         self.failed = False
-        self.paused_by = None               # "source" (iPhone) or "alexa"
+        self.paused_by = None               # "source" (iPhone) oder "alexa"
         self.pause_task = None
         self.relaunched_at = 0.0
         self.task = None
 
 
 class Multiroom:
-    """Turn AirPlay 2 multi-selections into native Alexa groups with one shared stream.
+    """Wandelt AirPlay-2-Mehrfachauswahlen in native Alexa-Gruppen mit einem Stream um.
 
-    Per sender: create (or re-staff) the group, wait until Amazon lists it, start
-    the bridge skill on the group device and answer its LaunchRequest with the
-    shared stream. Membership changes are written in place and need a relaunch,
-    because Alexa does not add members to a running playback.
+    Pro Sender: Gruppe anlegen (oder aus Standby neu besetzen), warten bis Amazon sie
+    listet, Bridge-Skill auf dem Gruppengerät starten und den LaunchRequest mit dem
+    gemeinsamen Stream beantworten. Mitgliederwechsel erfolgen direkt (PUT) und starten
+    die Wiedergabe neu, da Alexa keine Mitglieder in laufende Streams aufnimmt.
 
-    iOS renegotiates every session (new connection, often a new group UUID) while
-    speakers are added, so selections are grouped by sender, changes are applied
-    once they settle, and departures only count after a grace period.
+    iOS handelt jede Sitzung (neue Verbindung, oft neue Gruppen-UUID) beim Hinzufügen
+    von Lautsprechern neu aus; daher wird nach Sender-IP gruppiert, entprellt und erst
+    nach einer Karenzzeit entfernt.
     """
 
-    COLLECT_SECONDS = 0.4  # a lone selection waits this long for companions
-    SETTLE_SECONDS = 0.8   # apply membership changes once no new event came for this long
+    COLLECT_SECONDS = 0.4  # Einzel-Auswahl wartet so lange auf weitere Ziele
+    SETTLE_SECONDS = 0.8   # Änderungen anwenden, sobald so lange kein neues Event kam
     MAX_WAIT_SECONDS = 2.5
-    REMOVE_GRACE = 3.0     # a member that left must stay away this long before it is removed
-    PAUSE_GRACE = 2.0      # iOS pauses briefly around track changes and regrouping
-    START_TIMEOUT = 10.0   # wait this long for the group's PlaybackStarted
+    REMOVE_GRACE = 3.0     # Verlassenes Mitglied muss so lange wegbleiben, bis es entfernt wird
+    PAUSE_GRACE = 2.0      # iOS pausiert kurz bei Titelwechsel und Umgruppierung
+    START_TIMEOUT = 10.0   # Maximale Wartezeit auf PlaybackStarted der Gruppe
 
     def __init__(self, bridge):
         self.bridge = bridge
@@ -200,7 +200,7 @@ class Multiroom:
         self.reconcile_task = None
         self.dirty_since = None
         self.individual = {}
-        self.standby = None  # an ended group kept for re-staffing: {"group", "skill_device", "task"}
+        self.standby = None  # geparkte Gruppe zur Wiederverwendung: {"group", "skill_device", "task"}
 
     @property
     def enabled(self):
@@ -218,7 +218,7 @@ class Multiroom:
     # --- selection events -------------------------------------------------
 
     def selected(self, key):
-        """A receiver was chosen; decide between a single Echo and a group."""
+        """Ein Empfänger wurde gewählt; entscheidet zwischen Einzel-Echo und Gruppe."""
         task = self.individual.pop(key, None)
         if task:
             task.cancel()
@@ -254,7 +254,7 @@ class Multiroom:
             self.dirty_since = now
         if self.reconcile_task and not self.reconcile_task.done():
             if now - self.dirty_since >= self.MAX_WAIT_SECONDS:
-                return  # changes keep coming: let the pending run fire
+                return  # Änderungen treffen weiter ein: ausstehenden Lauf jetzt ausführen
             self.reconcile_task.cancel()
         self.reconcile_task = self.bridge.spawn(
             self.debounced(self.SETTLE_SECONDS if delay is None else delay))
@@ -262,7 +262,7 @@ class Multiroom:
     async def debounced(self, delay):
         await asyncio.sleep(delay)
         self.dirty_since = None
-        # Shielded: a later selection event must not cancel an Amazon call halfway.
+        # Abgeschirmt: Ein späteres Auswahl-Event darf einen laufenden Amazon-Aufruf nicht abbrechen.
         await asyncio.shield(self.reconcile())
 
     async def recheck(self, delay):
@@ -277,8 +277,8 @@ class Multiroom:
         for key, member in self.bridge.airplay_selections.members.items():
             if key in self.bridge.receivers:
                 wanted.setdefault(member.sender, []).append(key)
-        # A member that just left stays for a moment: iOS renegotiates sessions while
-        # regrouping, and a flapping member must not tear the group down.
+        # Ein gerade entferntes Mitglied bleibt kurz erhalten: iOS handelt Sitzungen beim
+        # Umgruppieren neu aus, und Flackern darf die Gruppe nicht abbrechen.
         for key, since in list(self.departed.items()):
             playback = self.by_member.get(key)
             if now - since > self.REMOVE_GRACE or not playback or key not in self.bridge.receivers:
@@ -316,7 +316,7 @@ class Multiroom:
             if task:
                 task.cancel()
         if playback.leader not in members:
-            # Prefer a member that already delivers audio to a running single Echo.
+            # Bevorzugt ein Mitglied wählen, das bereits Audio an ein Einzel-Echo liefert.
             playing = [k for k in members
                        if (s := self.bridge.current.get(k)) and s.state == "playing"]
             playback.leader = (playing or members)[0]
@@ -333,8 +333,8 @@ class Multiroom:
         standby, self.standby = self.standby, None
         try:
             if standby:
-                # Re-staffing a kept group takes ~1 s instead of ~4 s for a new one,
-                # and its skill identity is already known.
+                # Wiederverwenden einer geparkten Gruppe dauert ~1 s statt ~4 s für eine Neuanlage,
+                # und die Skill-Geräte-ID ist bereits bekannt.
                 standby["task"].cancel()
                 playback.group = standby["group"]
                 playback.skill_device = standby["skill_device"]
@@ -349,7 +349,7 @@ class Multiroom:
                 bridge.event(f"Alexa-Gruppe für {', '.join(self.names(playback))} angelegt.")
             session = AudioSession("group:" + playback.group["id"])
             await session.start()
-            # Only a started session may receive the leader's PCM.
+            # Erst eine gestartete AudioSession darf PCM vom Leader annehmen.
             playback.session = session
             bridge.sessions[session.id] = session
             playback.task = bridge.spawn(self.prime(playback))
@@ -381,7 +381,7 @@ class Multiroom:
             LOG.exception("Group change failed")
 
     async def stop_members(self, playback):
-        """Stop single-Echo playback of members: Alexa ignores a group launch otherwise."""
+        """Einzel-Wiedergabe der Mitglieder stoppen: sonst ignoriert Alexa den Gruppenstart."""
         bridge = self.bridge
         for key in playback.members:
             session = bridge.current.get(key)
@@ -396,7 +396,7 @@ class Multiroom:
             raise RuntimeError(f"Gruppenstart abgelehnt (HTTP {status}).")
 
     async def launch(self, playback):
-        """Start the skill on the group and wait until Alexa confirms playback."""
+        """Startet den Skill auf der Gruppe und wartet auf die Wiedergabebestätigung von Alexa."""
         bridge = self.bridge
         for attempt in range(2):
             if playback.state == "ended" or (attempt and playback.state == "paused"):
@@ -408,7 +408,7 @@ class Multiroom:
             if playback.skill_device:
                 await self.request_launch(playback)
             else:
-                # The first LaunchRequest of a group comes from an unknown skill device ID.
+                # Der erste LaunchRequest einer Gruppe kommt von einer noch unbekannten Skill-Geräte-ID.
                 try:
                     device = await bridge.await_claim(
                         "group", playback, lambda: self.request_launch(playback), timeout=7)
@@ -431,7 +431,7 @@ class Multiroom:
         return time.monotonic() - playback.relaunched_at < seconds
 
     async def prime(self, playback):
-        """Feed silence until the leader delivers PCM, so the Echos can connect early."""
+        """Füttert Stille, bis der Leader PCM liefert, damit sich die Echos früh verbinden können."""
         silence = bytes(int(RATE * CHUNK_SECONDS) * 4)
         while playback.state != "ended" and not playback.pcm_seen:
             await playback.session.feed(silence)
@@ -466,7 +466,7 @@ class Multiroom:
             else:
                 await self.delete(playback.group)
         bridge.event("Alexa-Gruppenwiedergabe beendet.")
-        # Receivers that stay selected on their own continue as single Echos.
+        # Empfänger, die allein ausgewählt bleiben, laufen als Einzel-Echos weiter.
         for key in remaining:
             if key in bridge.airplay_selections.members and key not in self.by_member:
                 await bridge.source_selected(key)
@@ -493,14 +493,14 @@ class Multiroom:
     # --- pause and resume -------------------------------------------------
 
     def source_event(self, key, code):
-        """Handle paus/pend/pbeg/prsm/pres of a group member; True if it belongs to a group."""
+        """Verarbeitet paus/pend/pbeg/prsm/pres eines Gruppenmitglieds; True bei Gruppenzugehörigkeit."""
         playback = self.by_member.get(key)
         if not playback or playback.state == "ended":
             return False
         if key != playback.leader:
-            return True  # every member reports the same source state; follow the leader
+            return True  # Jedes Mitglied meldet denselben Quellstatus; nur dem Leader folgen
         if code in {b"paus", b"pend"}:
-            # While (re)launching, iOS is regrouping; such pauses are not the user pausing.
+            # Während eines (Re-)Launches gruppiert iOS neu; Pausen dabei bedeuten keine Nutzer-Pause.
             if playback.state == "playing" and not (
                     playback.pause_task and not playback.pause_task.done()):
                 playback.pause_task = self.bridge.spawn(self.pause_after_grace(playback))
@@ -514,7 +514,7 @@ class Multiroom:
 
     async def pause_after_grace(self, playback):
         await asyncio.sleep(self.PAUSE_GRACE)
-        # The audio decides: a pause message while PCM keeps flowing is no pause.
+        # Das Audio entscheidet: eine Pause-Meldung bei weiter fließendem PCM ist keine Pause.
         if playback.state != "playing" or time.monotonic() - playback.last_pcm < self.PAUSE_GRACE - 0.3:
             return
         playback.state = "paused"
@@ -533,7 +533,7 @@ class Multiroom:
     async def relaunch(self, playback):
         async with self.lock:
             if playback.state in {"ended", "paused"}:
-                return  # ended meanwhile, or paused again before the lock was free
+                return  # inzwischen beendet oder vor Freigabe des Locks erneut pausiert
             try:
                 await self.launch(playback)
             except Exception as exc:
@@ -561,7 +561,7 @@ class Multiroom:
         self.bridge.store.set("multiroom_groups", [g for g in owned if g != group_id])
 
     async def cleanup(self):
-        """Delete groups that an earlier run created but could not remove (crash, restart)."""
+        """Löscht Gruppen, die ein früherer Lauf angelegt, aber nicht mehr entfernt hat (Absturz/Neustart)."""
         owned = self.bridge.store.get("multiroom_groups", [])
         if not owned or not self.bridge.alexa.ready:
             return
@@ -574,7 +574,7 @@ class Multiroom:
     # --- audio and skill routing --------------------------------------------
 
     async def pcm(self, key, data):
-        """Return True if the PCM belongs to a group playback (only the leader feeds it)."""
+        """Liefert True, wenn PCM zu einer Gruppenwiedergabe gehört (nur der Leader speist sie)."""
         playback = self.by_member.get(key)
         if not playback:
             return False
@@ -582,11 +582,11 @@ class Multiroom:
             playback.pcm_seen = True
             playback.last_pcm = time.monotonic()
             if playback.state == "paused" and playback.paused_by == "source":
-                # Audio again without a resume message: the iPhone plays again.
+                # Audio fließt wieder ohne Resume-Event: iPhone spielt weiter.
                 self.resume(playback)
             await playback.session.feed(data)
         individual = self.bridge.current.get(key)
-        # Until the group plays, an already running single Echo keeps its own stream.
+        # Bis die Gruppe spielt, behält ein bereits laufendes Einzel-Echo seinen eigenen Stream.
         return not (playback.state != "playing" and individual
                     and individual.state not in {"closed", "paused", "error", "finished"})
 
@@ -603,7 +603,7 @@ class Multiroom:
             playback.state = "playing"
             playback.started.set()
             bridge.event("Alexa-Gruppe spielt.")
-            # Members now play the group stream; their single streams can end silently.
+            # Mitglieder spielen nun den Gruppenstream; ihre Einzel-Streams können leise enden.
             for key in playback.members:
                 if key in bridge.current:
                     await bridge.end_session(key)
@@ -614,9 +614,9 @@ class Multiroom:
             bridge.event("Alexa-Gruppe konnte den Stream nicht abspielen.")
 
     async def command(self, playback, action, relaunch=True):
-        """Pause, resume or skip from Alexa (group or member Echo): act on group and iPhone.
+        """Pause, Weiter oder Skip von Alexa (Gruppe oder Einzel-Echo): an Gruppe und iPhone senden.
 
-        relaunch=False: the caller answers the group's own request with a play directive.
+        relaunch=False: der Aufrufer beantwortet den Skill-Request direkt mit AudioPlayer.Play.
         """
         bridge = self.bridge
         receiver = bridge.receivers.get(playback.leader)
@@ -624,7 +624,7 @@ class Multiroom:
             if playback.pause_task:
                 playback.pause_task.cancel()
             playback.state = "paused"
-            # Only an explicit resume restarts: without a back channel the iPhone keeps streaming.
+            # Nur ein explizites Fortsetzen startet neu: ohne Rückkanal streamt das iPhone weiter.
             playback.paused_by = "alexa"
             with contextlib.suppress(Exception):
                 await bridge.alexa.pause(self.group_device(playback))

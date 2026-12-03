@@ -1,4 +1,4 @@
-"""Browser-based Amazon login, reachable only through authenticated LAN routes."""
+"""Browserbasierter Amazon-Login, ausschließlich über authentifizierte LAN-Routen erreichbar."""
 import json
 import secrets
 import time
@@ -11,7 +11,7 @@ from yarl import URL
 
 
 class BrowserRequest:
-    """The request fields consumed by authcaptureproxy's aiohttp handler."""
+    """Stellt die Request-Felder bereit, die authcaptureproxy von aiohttp erwartet."""
 
     def __init__(self, request, body, origin):
         self.url = URL(origin + request.url.path)
@@ -20,7 +20,7 @@ class BrowserRequest:
         self.query = self.url.query
         self.method = request.method
         self.scheme = self.url.scheme
-        # Never forward bridge credentials or browser cookies to Amazon.
+        # Zugangsdaten der Bridge oder lokale Browser-Cookies niemals an Amazon weiterleiten.
         self.headers = CIMultiDict({
             k.title(): v for k, v in request.headers.items()
             if k.lower() not in {"authorization", "cookie", "host", "content-length",

@@ -1,4 +1,6 @@
 #!/bin/sh
+# Erzeugt ein selbstsigniertes lokales TLS-Zertifikat für die Bridge und
+# aktiviert die lokale nginx-Konfiguration (Admin-UI nur im LAN).
 set -eu
 DEPLOY_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 export DEBIAN_FRONTEND=noninteractive
@@ -25,6 +27,7 @@ if [ -n "$PROXY_IP" ]; then
     PROXY_DENY_LINE="        deny ${PROXY_IP};"
 fi
 
+# Platzhalter in der nginx-Vorlage durch aktuelle Host-/Proxy-Werte ersetzen
 sed \
     -e "s|echo\.example\.com|${BRIDGE_DOMAIN}|g" \
     -e "s|192\.0\.2\.10|${BRIDGE_IP}|g" \

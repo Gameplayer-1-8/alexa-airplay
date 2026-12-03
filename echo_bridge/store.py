@@ -16,9 +16,9 @@ class Settings(BaseModel):
     discover_seconds: int = Field(default=60, ge=60, le=86400)
     max_volume: int = Field(default=70, ge=1, le=100)
     auto_start: bool = True
-    # Mirror AirPlay 2 multi-selections as native Alexa multi-room groups.
+    # AirPlay-2-Mehrfachauswahl als native Alexa-Multiroom-Gruppe abbilden.
     multiroom: bool = True
-    # Keep an ended group this long and re-staff it (PUT) instead of creating a new one.
+    # Beendete Gruppe so lange im Standby halten und per PUT wiederverwenden statt neu anzulegen.
     multiroom_linger_seconds: int = Field(default=900, ge=0, le=86400)
 
     @field_validator("public_url")
@@ -108,7 +108,7 @@ class Store:
         return dict(row) if row else None
 
     def upsert_devices(self, devices):
-        # A successful discovery marks missing devices offline, never deletes mappings.
+        # Eine erfolgreiche Gerätesuche markiert fehlende Geräte nur offline, löscht aber keine Kopplungen.
         with self.db:
             self.db.execute("UPDATE devices SET online=0 WHERE family != 'TEST'")
             for device in devices:

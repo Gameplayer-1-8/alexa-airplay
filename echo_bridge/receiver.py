@@ -21,7 +21,7 @@ class MetadataProtocol(asyncio.DatagramProtocol):
 
 
 def has_established_client(port, proc_root="/proc/net"):
-    """Return whether an AirPlay control connection is established on this port."""
+    """Prüft, ob auf diesem Port eine aktive AirPlay-Steuerverbindung besteht."""
     wanted = f":{int(port):04X}"
     for table in ("tcp", "tcp6"):
         try:
@@ -69,7 +69,7 @@ class Receiver:
         address = (await asyncio.wait_for(self.dbus_process.stdout.readline(), 5)).decode().strip()
         self.bus = await MessageBus(bus_address=address).connect()
         name = self.device["name"]
-        # A hash gives each receiver a stable PTP clock even if its label changes.
+        # Ein Hash gibt jedem Receiver eine stabile PTP-Uhr, auch wenn der Gerätename geändert wird.
         clock = "/nqptp-eb-" + hashlib.sha256(self.device["id"].encode()).hexdigest()[:16]
         config = f"""
 general = {{
@@ -79,8 +79,8 @@ general = {{
   output_backend = "stdout";
   airplay_device_id_offset = {int(self.device["port"])};
   ignore_volume_control = "yes";
-  // Release audio 1.8 s before its play time (default 1.0 s): the Echo buffers anyway,
-  // and AirPlay packets arrive about 2 s early, leaving 0.2 s for network jitter.
+  // Audio 1,8 s vor dem Abspielzeitpunkt freigeben (Standard 1,0 s): das Echo puffert ohnehin,
+  // und AirPlay-Pakete treffen ca. 2 s im Voraus ein (lässt 0,2 s Reserve für Netz-Jitter).
   audio_backend_buffer_desired_length_in_seconds = 1.8;
   dbus_service_bus = "session";
   nqptp_shared_memory_interface_name = "{clock}";
@@ -138,8 +138,8 @@ sessioncontrol = {{ session_timeout = 120; }};
                 except asyncio.CancelledError:
                     raise
                 except Exception:
-                    # A failing Echo session must not take the AirPlay receiver down;
-                    # keep draining Shairport's output and log once per failure streak.
+                    # Eine fehlerhafte Echo-Sitzung darf den AirPlay-Empfänger nicht abbrechen;
+                    # Shairports stdout weiter leeren und nur beim ersten Fehler in Folge loggen.
                     failures += 1
                     if failures == 1:
                         LOG.exception("Receiver PCM handler failure")
@@ -178,7 +178,7 @@ sessioncontrol = {{ session_timeout = 120; }};
         await asyncio.wait_for(methods[action](), 5)
 
     async def remote_available(self):
-        """Whether Shairport has a DACP back channel to the sender (pause/next reach the phone)."""
+        """Zeigt, ob Shairport einen DACP-Rückkanal zum Sender hat (Pause/Skip erreichen das iPhone)."""
         if not self.remote:
             return None
         try:
@@ -188,7 +188,7 @@ sessioncontrol = {{ session_timeout = 120; }};
 
     async def set_volume(self, percent):
         if self.remote:
-            # SetAirplayVolume informs the sender, not an additional PCM attenuator.
+            # SetAirplayVolume informiert den Sender und dämpft nicht zusätzlich das PCM.
             value = -144.0 if percent == 0 else (percent / 100 * 30 - 30)
             await asyncio.wait_for(self.remote.call_set_airplay_volume(value), 5)
 

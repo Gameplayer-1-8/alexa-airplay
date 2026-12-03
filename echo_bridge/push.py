@@ -1,4 +1,4 @@
-"""Alexa push notifications (HTTP/2 directives stream) for instant Echo state changes."""
+"""Alexa-Push-Benachrichtigungen (HTTP/2-Directives-Stream) für sofortige Echo-Statusänderungen."""
 import asyncio
 import json
 import logging
@@ -10,7 +10,7 @@ LOG = logging.getLogger(__name__)
 
 
 def push_commands(message):
-    """Yield (command, payload) pairs from one directive of the push stream."""
+    """Liefert (command, payload)-Paare aus einer Directive des Push-Streams."""
     payload = ((message or {}).get("directive") or {}).get("payload") or {}
     for item in payload.get("renderingUpdates") or []:
         try:
@@ -22,7 +22,7 @@ def push_commands(message):
 
 
 def volume_changes(message):
-    """Yield (serial number, volume 0-100) for PUSH_VOLUME_CHANGE; muted counts as 0."""
+    """Liefert (Seriennummer, Lautstärke 0–100) für PUSH_VOLUME_CHANGE; Stummschaltung zählt als 0."""
     for command, payload in push_commands(message):
         if command != "PUSH_VOLUME_CHANGE":
             continue
@@ -33,7 +33,7 @@ def volume_changes(message):
 
 
 class PushListener:
-    """Keep the push stream open and reconnect with backoff."""
+    """Hält den Push-Stream offen und verbindet bei Abbrüchen mit Backoff neu."""
 
     def __init__(self, alexa, on_volume):
         self.alexa = alexa
@@ -72,7 +72,7 @@ class PushListener:
 
     async def message(self, message):
         for command, _ in push_commands(message):
-            # Log each command type once; useful to see what Amazon sends.
+            # Jeden Befehlstyp einmal protokollieren, um Amazon-Events nachvollziehen zu können.
             if command and command not in self.seen and len(self.seen) < 50:
                 self.seen.add(command)
                 LOG.info("Alexa-Push: erstes %s", command)

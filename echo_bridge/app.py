@@ -63,7 +63,7 @@ class MultiroomTestInput(BaseModel):
 
 
 def is_allowed_browser_host(host: str, public_url: str = "") -> bool:
-    """Allow Amazon login proxy only on local/LAN hosts, never via the public endpoint."""
+    """Erlaubt den Amazon-Browser-Login nur über lokale/LAN-Hosts, niemals über die öffentliche URL."""
     if not host:
         return False
     parsed = urlparse("https://" + host)
@@ -120,8 +120,8 @@ def create_app(data_dir=None, run_services=True):
                 return JSONResponse({"detail": "Fremder Ursprung nicht erlaubt."}, status_code=403)
         response = await call_next(request)
         response.headers["X-Content-Type-Options"] = "nosniff"
-        # Browser form POSTs have Origin: null under no-referrer, which would
-        # reject Amazon's login forms even though they are served locally.
+        # Bei no-referrer senden Browser-Formular-POSTs "Origin: null", wodurch Amazons
+        # Login-Formulare trotz lokaler Auslieferung abgelehnt würden.
         response.headers["Referrer-Policy"] = (
             "same-origin" if request.url.path.startswith("/amazon-auth/") else "no-referrer"
         )
@@ -215,7 +215,7 @@ def create_app(data_dir=None, run_services=True):
         b = bridge(request)
         if not b.store.settings.email:
             raise HTTPException(400, "Bitte zuerst Amazon-E-Mail und Region speichern.")
-        # nginx terminates HTTPS; forwarded headers are intentionally not trusted.
+        # nginx terminiert HTTPS; Forwarded-Header werden bewusst nicht vertraut.
         host = request.headers.get("host", "")
         if not is_allowed_browser_host(host, b.store.settings.public_url):
             raise HTTPException(400, "Bitte die Bridge über eine lokale LAN-Adresse (HTTPS) öffnen.")

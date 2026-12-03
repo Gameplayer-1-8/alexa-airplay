@@ -1,11 +1,14 @@
-# Replace the hostname and bridge LAN IP. Route ONLY the public protocol endpoints here.
+# Beispiel-Konfiguration für einen vorgeschalteten öffentlichen Caddy-Reverse-Proxy.
+# Ersetze "echo.example.com" durch deine echte Domain und "192.0.2.10" durch die LAN-IP deiner Bridge.
+# WICHTIG: Es werden ausschließlich /alexa/skill und /streams/* nach außen freigegeben.
 echo.example.com {
     @bridge_public path /alexa/skill /streams/*
     handle @bridge_public {
         reverse_proxy https://192.0.2.10:443 {
+            # Live-Audio-Chunks sofort weiterreichen (kein Buffering)
             flush_interval -1
             transport http {
-                # The private upstream uses a local self-signed certificate.
+                # Das lokale Bridge-Zertifikat (/etc/echo-bridge/tls/server.crt) ist selbstsigniert
                 tls_insecure_skip_verify
             }
         }

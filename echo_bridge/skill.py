@@ -70,7 +70,7 @@ class Skill:
         request_id = request.get("requestId")
         if not request_id:
             raise ValueError("Missing request ID")
-        # Deduplication is performed only after cryptographic validation in the HTTP endpoint.
+        # Deduplizierung erfolgt erst nach kryptografischer Validierung im HTTP-Endpunkt.
         async with self.lock:
             now = time.monotonic()
             for key, (deadline, _) in list(self.replies.items()):
@@ -130,8 +130,8 @@ class Skill:
         if kind in {"SessionEndedRequest", "System.ExceptionEncountered"}:
             return response()
 
-        # A launch aimed at a native Alexa group may arrive with a device ID the
-        # bridge never paired; only an explicitly pending group launch claims it.
+        # Ein Skill-Start auf einer nativen Alexa-Gruppe kann mit einer der Bridge unbekannten
+        # deviceId eintreffen; nur ein explizit erwarteter Gruppenstart beansprucht sie.
         launch = bridge.group_launch
         if (launch and time.monotonic() < launch["deadline"]
                 and (kind == "LaunchRequest" or name == "PlayAudio")):
@@ -180,11 +180,11 @@ class Skill:
 
         playback = bridge.multiroom.playback_for_device(skill_device) if not paired_name else None
         if playback:
-            # Voice and button control of a native group goes to its AirPlay source.
+            # Sprach- und Tastensteuerung einer nativen Gruppe geht an deren AirPlay-Quelle.
             action = ACTIONS.get(name) or ACTIONS.get(kind)
             if action == "play" and kind.startswith("PlaybackController.") and \
                     bridge.multiroom.recently_launched(playback):
-                return response()  # Alexa echoes our own group start as PlayCommandIssued
+                return response()  # Alexa spiegelt unseren eigenen Gruppenstart als PlayCommandIssued zurück
             if action:
                 was_paused = playback.state == "paused"
                 await bridge.multiroom.command(playback, action, relaunch=False)
@@ -205,7 +205,7 @@ class Skill:
         session = bridge.current.get(key)
 
         if kind.startswith("AudioPlayer."):
-            # Ignore callbacks belonging to a superseded session.
+            # Callbacks einer bereits abgelösten Session ignorieren.
             if not session or request.get("token") != session.id or session.state in {"closed", "paused"}:
                 return response()
             if kind == "AudioPlayer.PlaybackStarted":
@@ -221,9 +221,9 @@ class Skill:
                     request.get("error", {}).get("type", "UNKNOWN"))[:100]
                 bridge.event(session.error, key)
             elif kind == "AudioPlayer.PlaybackStopped":
-                # The callback itself cannot contain a response directive.
+                # Der Callback selbst darf keine Response-Directive enthalten.
                 if key in bridge.multiroom.by_member:
-                    # The Echo switched to its multi-room group; not a stop by the user.
+                    # Das Echo ist in eine Multiroom-Gruppe gewechselt – kein Stopp durch den Nutzer.
                     bridge.spawn(bridge.end_session(key))
                 elif session.state not in {"paused", "closed"}:
                     bridge.spawn(bridge.pause(key, origin="skill", expected=session.id))
@@ -234,20 +234,20 @@ class Skill:
         action = ACTIONS.get(name) or ACTIONS.get(kind)
         group = bridge.multiroom.by_member.get(key)
         if group:
-            # Alexa sends commands for a group with the identity of the Echo that heard
-            # them; they belong to the group and its AirPlay source, not to this Echo.
+            # Alexa sendet Gruppenbefehle mit der ID des Echos, das den Befehl gehört hat;
+            # sie gelten für die gesamte Gruppe und deren AirPlay-Quelle, nicht für das Einzelgerät.
             if action:
                 await bridge.multiroom.command(group, action)
                 if action in {"pause", "stop"}:
                     return response([{"type": "AudioPlayer.Stop"}])
-            # Never start a single stream on an Echo that plays in a group.
+            # Auf einem Echo innerhalb einer laufenden Gruppe niemals einen Einzelstream starten.
             return response()
         if action:
             try:
                 session = await bridge.command(key, action, origin="skill")
             except Exception:
                 bridge.event("Sprachbefehl konnte die Quelle nicht erreichen.", key)
-                # Audio-only controller callbacks may not include speech.
+                # Audio-Controller-Callbacks ohne Sprachkontext dürfen kein outputSpeech enthalten.
                 return response() if kind.startswith("PlaybackController.") else response(
                     speech="Die AirPlay Quelle ist gerade nicht erreichbar.")
             if action in {"pause", "stop"}:

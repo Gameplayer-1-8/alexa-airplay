@@ -21,8 +21,8 @@ async def terminate(process):
 
 
 class Broadcast:
-    """Bounded live window. A slow listener can never stall the audio producer."""
-    # Keep only a fraction of a second so late Alexa requests join the live edge.
+    """Begrenztes Live-Fenster. Ein langsamer Zuhörer kann den Audio-Produzenten nie blockieren."""
+    # Nur einen Bruchteil einer Sekunde puffern, damit späte Alexa-Abrufe direkt am Live-Rand einsteigen.
     def __init__(self, max_bytes=4096, listener_chunks=8):
         self.window = deque()
         self.size = 0
@@ -43,8 +43,8 @@ class Broadcast:
         self.ready.set()
         for listener in tuple(self.listeners):
             if listener.full():
-                # A burst (e.g. AirPlay catching up after a regroup) must not end the
-                # Echo's stream: skip the oldest bytes; the MP3 decoder resyncs.
+                # Ein Burst (z. B. nach Gruppenwechsel) darf den Echo-Stream nicht abbrechen:
+                # älteste Blöcke verwerfen; der MP3-Decoder synchronisiert sich neu.
                 listener.get_nowait()
                 self.overflows += 1
                 if self.overflows in (1, 10, 100):
@@ -66,10 +66,10 @@ class Broadcast:
         if self.closed:
             return
         queue = asyncio.Queue(self.listener_chunks)
-        # No await between snapshot and subscription: no lost/duplicated bytes.
+        # Kein await zwischen Snapshot und Abo: keine verlorenen oder doppelten Bytes.
         snapshot = list(self.window)
         self.listeners.add(queue)
-        # Keep the listener close to the live edge; chunks are about 0.17 seconds.
+        # Zuhörer nah am Live-Rand halten; ein Chunk entspricht ca. 0,17 Sekunden.
         self.max_bytes = min(self.max_bytes, 4096)
         try:
             for chunk in snapshot:
@@ -103,7 +103,7 @@ class AudioSession:
         self.title = ""
         self.artist = ""
         self.feed_lock = asyncio.Lock()
-        self.fetches = []  # Stream requests (time, forwarded client) for diagnostics.
+        self.fetches = []  # Protokollierte Stream-Abrufe (Zeit, Client) für die Diagnose.
         self.note = None
 
     async def start(self):
@@ -143,7 +143,7 @@ class AudioSession:
                 self.encoder.stdin.write(pcm)
                 await self.encoder.stdin.drain()
             except (BrokenPipeError, ConnectionResetError):
-                # close() may stop the encoder between the state check and the write.
+                # close() kann den Encoder zwischen Statusprüfung und Schreibvorgang beendet haben.
                 if self.state not in {"closed", "paused"}:
                     self.error = self.error or "Audio-Encoder wurde beendet."
                     self.state = "error"

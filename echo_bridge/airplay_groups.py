@@ -1,4 +1,4 @@
-"""Track negotiated AirPlay groups independently of PCM and pause events."""
+"""Verfolgt ausgehandelte AirPlay-Gruppen unabhängig von PCM- und Pause-Ereignissen."""
 import ipaddress
 from dataclasses import dataclass
 from uuid import UUID
@@ -40,7 +40,7 @@ class AirPlaySelections:
                     return False
                 incoming = Selection(connection, str(ipaddress.ip_address(parts[1])), str(UUID(parts[2])))
                 current = self.members.get(device)
-                # A late packet from a superseded connection must not take ownership.
+                # Ein verspätetes Paket einer bereits abgelösten Verbindung darf keinen Besitz übernehmen.
                 if current and current.connection > connection:
                     return False
                 self.seen = True

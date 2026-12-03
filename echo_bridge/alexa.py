@@ -7,14 +7,14 @@ from types import SimpleNamespace
 from alexapy import AlexaAPI, AlexaLogin
 from .login_proxy import BrowserLogin
 
-# Device type of native multi-room music groups ("MRM_GROUP_TYPE" in the Alexa app).
+# Gerätetyp nativer Alexa-Multiroom-Musikgruppen ("MRM_GROUP_TYPE" in der Alexa-App).
 WHA_GROUP_TYPE = "A3C9PE6TNYLTCH"
-# Hosts the Android app uses; the contract below was verified on eu-api-alexa.amazon.de.
+# Von der Android-App genutzte Hosts; verifiziert gegen eu-api-alexa.amazon.de.
 APP_API_HOSTS = {"amazon.de": "https://eu-api-alexa.amazon.de"}
 
 
 class RawAPI(AlexaAPI):
-    """alexapy maps some error statuses to None; group calls need the real status."""
+    """alexapy wandelt manche Fehlerstatus in None um; Gruppenaufrufe brauchen den echten Status."""
     @classmethod
     async def _process_response(cls, response, login):
         return response
@@ -50,7 +50,7 @@ class AlexaClient:
         auth_dir = self.store.directory / "amazon"
         auth_dir.mkdir(mode=0o700, exist_ok=True)
         (auth_dir / ".storage").mkdir(mode=0o700, exist_ok=True)
-        # Library filenames are normalized into a private directory.
+        # Bibliotheks-Dateinamen werden in ein geschütztes Privatverzeichnis normalisiert.
         def output_path(name):
             return str(auth_dir / Path(name).name)
         self.login = AlexaLogin(
@@ -103,7 +103,7 @@ class AlexaClient:
             data = {}
             if code:
                 data["securitycode"] = code
-            # Only accept text cookie formats; never deserialize an uploaded pickle.
+            # Nur Text-Cookie-Formate akzeptieren; niemals hochgeladene Pickle-Dateien laden.
             cookie_dict = {}
             if cookies:
                 if cookies.lstrip().startswith("{"):
@@ -176,18 +176,18 @@ class AlexaClient:
         return self.apis[device["id"]]
 
     async def utter(self, device, text):
-        # alexapy uses account-wide sequence queues; serialize across devices.
+        # alexapy nutzt kontoweite Sequenz-Queues; Aufrufe geräteübergreifend serialisieren.
         async with self.command_lock:
             await asyncio.wait_for(self.api(device).run_custom(text, queue_delay=0.1), 20)
 
     async def launch(self, device):
-        # Starting the skill by ID is faster than a virtual utterance and needs no
-        # speech recognition; the utterance remains the fallback.
+        # Der direkte Skill-Start per ID ist schneller als eine virtuelle Sprachansage und benötigt
+        # keine Spracherkennung; der Textbefehl bleibt als Fallback erhalten.
         if await self.launch_skill(device["id"], device["device_type"]) != 200:
             await self.utter(device, f"sage {self.store.settings.invocation} spiele audio")
 
     async def request(self, method, path, data=None, timeout=20):
-        """Authenticated app-API call returning (HTTP status, decoded body)."""
+        """Authentifizierter App-API-Aufruf; liefert (HTTP-Status, dekodierter Body)."""
         if not self.ready:
             raise RuntimeError("Amazon-Anmeldung fehlt oder ist abgelaufen.")
         if self.raw is None:
@@ -206,13 +206,13 @@ class AlexaClient:
         return response.status, body
 
     async def behavior(self, operation, payload):
-        """Run one sequence node; unlike alexapy's helpers it reports Amazon's HTTP status."""
+        """Führt einen einzelnen Sequenz-Knoten aus und liefert den echten HTTP-Status von Amazon."""
         node = {"@type": "com.amazon.alexa.behaviors.model.OpaquePayloadOperationNode",
                 "type": operation, "operationPayload": {
                     "locale": "de-DE", "customerId": self.login.customer_id, **payload}}
         data = {"behaviorId": "PREVIEW", "status": "ENABLED", "sequenceJson": json.dumps(
             {"@type": "com.amazon.alexa.behaviors.model.Sequence", "startNode": node})}
-        # Amazon throttles bursts of sequence calls (e.g. volume next to a start) with 429.
+        # Amazon drosselt schnelle Sequenz-Bursts (z. B. Lautstärke direkt nach Start) mit HTTP 429.
         for delay in (0.6, 1.2, 2.4, None):
             async with self.command_lock:
                 status, _ = await self.request("post", "/api/behaviors/preview", data)
@@ -226,7 +226,7 @@ class AlexaClient:
             "skillId": "amzn1.ask.1p.tellalexa", "text": text})
 
     async def launch_skill(self, serial, device_type):
-        """Launch the bridge skill by ID on a target device, without an utterance."""
+        """Startet den Bridge-Skill direkt per Skill-ID auf dem Zielgerät – ohne Sprachbefehl."""
         return await self.behavior("Alexa.Operation.SkillConnections.Launch", {
             "targetDevice": {"deviceType": device_type, "deviceSerialNumber": serial},
             "connectionRequest": {"uri": "connection://AMAZON.Launch/" + self.store.settings.skill_id,
@@ -239,13 +239,13 @@ class AlexaClient:
         return body.get("groups") or []
 
     async def create_wha_group(self, name, members):
-        """Create a multi-room music group; members are (serial, device type) pairs."""
+        """Legt eine Multiroom-Musikgruppe an; members sind (Serial, deviceType)-Tupel."""
         async with self.group_lock:
             status, _ = await self.request("post", "/api/wholeHomeAudio/v1/groups",
                                            wha_payload(None, name, members))
             if status != 200:
                 raise RuntimeError(f"Alexa-Gruppe konnte nicht angelegt werden (HTTP {status}).")
-            # The response only carries a request ID; the caller chose a unique name.
+            # Die Antwort enthält nur eine Request-ID; die Gruppe wird über den eindeutigen Namen gesucht.
             for group in await self.wha_groups():
                 if group.get("name") == name:
                     return group
@@ -269,8 +269,8 @@ class AlexaClient:
             raise RuntimeError(f"Alexa-Gruppe konnte nicht gelöscht werden (HTTP {status}).")
 
     async def wait_wha_device(self, group_id, timeout=20, members=None):
-        """New groups (and membership changes) reach the device list after a few seconds."""
-        # Not AlexaAPI.get_devices: on throttling it silently returns its stale cache.
+        """Neue Gruppen (und Mitgliederwechsel) erscheinen erst nach einigen Sekunden in der Geräteliste."""
+        # Nicht AlexaAPI.get_devices verwenden: bei Drosselung liefert das still einen veralteten Cache.
         deadline = asyncio.get_running_loop().time() + timeout
         while True:
             status, body = await self.request("get", "/api/devices-v2/device?cached=false")
@@ -288,8 +288,8 @@ class AlexaClient:
             await asyncio.wait_for(self.api(device).pause(), 15)
 
     async def volume(self, device, level):
-        # Always one Echo at a time (also inside a group); alexapy would drop a
-        # throttled (429) request silently, behavior() retries it.
+        # Immer ein Echo einzeln steuern (auch innerhalb einer Gruppe); alexapy würde gedrosselte
+        # (429) Anfragen still verwerfen – behavior() wiederholt sie sauber mit Backoff.
         status = await asyncio.wait_for(self.behavior("Alexa.DeviceControls.Volume", {
             "deviceType": device["device_type"], "deviceSerialNumber": device["id"],
             "value": int(level)}), 15)

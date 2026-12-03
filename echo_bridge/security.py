@@ -1,4 +1,4 @@
-"""Signed stream URLs and verification of Alexa's signed HTTPS requests."""
+"""Signierte Stream-URLs und kryptografische Prüfung eingehender Alexa-HTTPS-Anfragen."""
 import asyncio
 import base64
 import hashlib
@@ -80,7 +80,7 @@ class AlexaVerifier:
 
     @staticmethod
     def verify_chain(certs):
-        # OpenSSL performs certificate path validation against the public trust store.
+        # OpenSSL prüft den Zertifikatspfad gegen den öffentlichen Truststore.
         from OpenSSL import crypto
         trust = crypto.X509Store()
         trust.load_locations(certifi.where())

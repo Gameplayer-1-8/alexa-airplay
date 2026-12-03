@@ -1,17 +1,18 @@
-"""Add session identity metadata to Shairport 5.6, idempotently and fail closed."""
+"""Patcht Shairport Sync 5.6 (rtsp.c) idempotent für AirPlay-2-Gruppen-Metadaten (bgid/bend)."""
 import sys
 from pathlib import Path
 
 
 def patch(text):
+    """Fügt Sendern von SETUP-Gruppen-IDs (bgid) und Verbindungsabbau (bend) in rtsp.c ein."""
     start_marker = '// Echo Bridge: negotiated group identity'
     end_marker = '// Echo Bridge: connection-specific departure'
     if start_marker in text and end_marker in text:
         return text
     if start_marker in text or end_marker in text:
-        raise ValueError('Incomplete group metadata patch')
+        raise ValueError('Unvollständiger Gruppen-Metadaten-Patch in rtsp.c')
     anchor = '          resp->respcode = 200;\n        } else if (conn->airplay_stream_category == ntp_stream) {'
-    assert text.count(anchor) == 1, 'Unexpected Shairport SETUP source'
+    assert text.count(anchor) == 1, 'Unerwarteter Shairport-SETUP-Quelltext'
     replacement = '''          // Echo Bridge: negotiated group identity
 #ifdef CONFIG_METADATA
           if (conn->airplay_gid && conn->client_ip_string) {
@@ -26,7 +27,7 @@ def patch(text):
     text = text.replace(anchor, replacement)
     anchor = '''    debug(3, "Connection %d: %s rtsp_conversation_thread_func_cleanup_function called.",
           conn->connection_number, get_category_string(conn->airplay_stream_category));'''
-    assert text.count(anchor) == 1, 'Unexpected Shairport cleanup source'
+    assert text.count(anchor) == 1, 'Unerwarteter Shairport-Cleanup-Quelltext'
     replacement = anchor + '''
     // Echo Bridge: connection-specific departure
 #ifdef CONFIG_METADATA

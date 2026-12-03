@@ -1,3 +1,4 @@
+"""Initialisiert die lokale SQLite-Datenbank und setzt optional PUBLIC_URL aus der Umgebung."""
 import os
 from pathlib import Path
 from echo_bridge.store import Settings, Store
